@@ -84,6 +84,10 @@ XPowersLibInterface *PMU = NULL;
 #if defined(SSD1306) || defined(SH1106G)
 #include <oled.h>
 #endif
+#ifdef LCD
+#include <Adafruit_SharpMem.h>
+#include <LCD.h>
+#endif
 
 //#define FLARMLOGGER
 #ifdef FLARMLOGGER
@@ -235,6 +239,18 @@ int8_t PinEink_Clk    =  4;
 int8_t PinEink_Din    =  2;
 
 
+//SPI bus for LCD and SD TESTTESTTEST
+int8_t SHARP_SCK      =  15; //32;
+int8_t SHARP_MOSI     =  4; //33;
+int8_t SHARP_SS       =   2;
+//int8_t SD_SS          =  15;
+int8_t SD_MISO        =   -1; //35; //-1; //33; //pin "VN" //36; //4;
+
+#if defined(LCD) || defined(LOGGER)
+  SPIClass SPI_LCD_SD = SPIClass(HSPI);
+#endif
+
+
 //LED
 int8_t PinUserLed = -1;
 int8_t PinBeaconLed = -1;
@@ -317,6 +333,7 @@ TaskHandle_t xHandleBluetooth = NULL;
 TaskHandle_t xHandleMemory = NULL;
 TaskHandle_t xHandleEInk = NULL;
 TaskHandle_t xHandleOled = NULL;
+TaskHandle_t xHandleLCD = NULL;
 TaskHandle_t xHandleLogger = NULL;
 TaskHandle_t xHandleWeather = NULL;
 
@@ -350,6 +367,9 @@ void taskOled(void *pvParameters);
 #ifdef FLARMLOGGER
 SemaphoreHandle_t FlarmLogQueue = nullptr;
 void taskLogger(void *pvParameters);
+#endif
+#if defined(LCD)
+void taskLCD(void *pvParameters);
 #endif
 #ifdef GSM_MODULE
 void taskGsm(void *pvParameters);
@@ -2468,6 +2488,20 @@ xTaskCreatePinnedToCore(taskOled, "taskOled", 6500, NULL, 8, &xHandleOled, ARDUI
   //start Gsm-task
   xTaskCreatePinnedToCore(taskGsm, "taskGsm", 4096, NULL, 3, &xHandleGsm, ARDUINO_RUNNING_CORE1);
 #endif
+
+#if defined(LCD) || defined(LOGGER)
+  //GPIO 3 (RX) swap the pin to a GPIO
+  //pinMode(3, FUNCTION_3);
+  SPI_LCD_SD.begin(SHARP_SCK, SD_MISO, SHARP_MOSI, SHARP_SS);
+#endif
+  //SPIClass SPI_LCD_SD = SPIClass(HSPI);
+  //SPI_LCD_SD.begin(SHARP_SCK, SD_MISO, SHARP_MOSI, SD_SS);
+  log_i("sck = %d, mosi = %d, cs = %d", SHARP_SCK, SHARP_MOSI, SHARP_SS);
+
+#if defined(LCD)
+xTaskCreatePinnedToCore(taskLCD, "taskLCD", 6500, NULL, 8, &xHandleLCD, ARDUINO_RUNNING_CORE1); //background LCD
+#endif
+
 }
 
 
@@ -5139,6 +5173,7 @@ void powerOff(){
   eTaskState tBaro = eDeleted;
   eTaskState tEInk = eDeleted;
   eTaskState tOled = eDeleted;
+  eTaskState tLCD = eDeleted;
   eTaskState tStandard = eDeleted;
   #ifdef GSM_MODULE
   eTaskState tGSM = eDeleted;
@@ -5151,10 +5186,11 @@ void powerOff(){
     if (xHandleBaro != NULL) tBaro = eTaskGetState(xHandleBaro);
     if (xHandleEInk != NULL) tEInk = eTaskGetState(xHandleEInk);
     if (xHandleOled != NULL) tOled = eTaskGetState(xHandleOled);
+    if (xHandleLCD != NULL) tLCD = eTaskGetState(xHandleLCD);
     if (xHandleStandard != NULL) tStandard = eTaskGetState(xHandleStandard);
     if (xHandleWeather != NULL) tWeather = eTaskGetState(xHandleWeather);    
-    if ((tLogger == eDeleted) && (tBaro == eDeleted) && (tEInk == eDeleted) && (tWeather == eDeleted) && (tStandard == eDeleted) && (tOled == eDeleted)) break; //now all tasks are stopped
-    log_i("logger=%d,baro=%d,eink=%d,oled=%d,standard=%d,weather=%d",tLogger,tBaro,tEInk,tOled,tStandard,tWeather);
+    if ((tLogger == eDeleted) && (tBaro == eDeleted) && (tEInk == eDeleted) && (tWeather == eDeleted) && (tStandard == eDeleted) && (tOled == eDeleted) && (tLCD == eDeleted)) break; //now all tasks are stopped
+    log_i("logger=%d,baro=%d,eink=%d,oled=%d,LCD=%d,standard=%d,weather=%d",tLogger,tBaro,tEInk,tOled,tLCD,tStandard,tWeather);
     delay(1000);
   }
   #ifdef GSM_MODULE
@@ -5539,6 +5575,34 @@ void taskOled(void *pvParameters){
   vTaskDelete(xHandleOled);
 }
 #endif
+
+#if defined(LCD)
+void taskLCD(void *pvParameters){
+  log_i("start LCD-task");
+
+  if (status.displayType != LCD1_3){
+    log_i("stop task");
+    vTaskDelete(xHandleLCD);
+    return;
+  }
+
+  extern SPIClass SPI_LCD_SD;
+  LCD_class displayLCD_class;
+
+  log_i("start the display: sck = %d, mosi = %d, cs = %d", SHARP_SCK, SHARP_MOSI, SHARP_SS);
+  displayLCD_class.begin(&SPI_LCD_SD, SHARP_SS);
+  while(1){
+    displayLCD_class.run();
+    delay(10);
+    if ((WebUpdateRunning) || (bPowerOff)) break;
+  }
+  if (WebUpdateRunning) displayLCD_class.webUpdate();
+  if (bPowerOff) displayLCD_class.end();
+  log_i("stop LCD task");
+  vTaskDelete(xHandleLCD);
+  }
+#endif
+
 
 #ifdef EINK
 void taskEInk(void *pvParameters){

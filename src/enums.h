@@ -54,7 +54,8 @@ enum eDisplay{
   NO_DISPLAY = 0,
   OLED0_96 = 1,
   EINK2_9 = 2,
-  EINK2_9_V2 = 3
+  EINK2_9_V2 = 3,
+  LCD1_3 = 4
 };
 
 /* Wifi-Connect-Mode */
