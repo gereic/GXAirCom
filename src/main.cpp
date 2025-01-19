@@ -240,13 +240,25 @@ int8_t PinEink_Din    =  2;
 
 
 //SPI bus for LCD and SD TESTTESTTEST
-int8_t SHARP_SCK      =  15; //32;
-int8_t SHARP_MOSI     =  4; //33;
-int8_t SHARP_SS       =   2;
-//int8_t SD_SS          =  15;
-int8_t SD_MISO        =   -1; //35; //-1; //33; //pin "VN" //36; //4;
+#define LCD_SD_SCK      15 //32;
+#define LCD_SD_MOSI      0 //33;
+#define LCD_CS          13
+#define SD_CS            4
+#define SD_MISO          2 //35; //-1; //33; //pin "VN" //36; //4;
 
-#if defined(LCD) || defined(LOGGER)
+/* int8_t LCD_SD_SCK      =  15; //32;
+int8_t LCD_SD_MOSI     =  0; //33;
+int8_t LCD_CS         =  13;
+int8_t SD_CS          =  4;
+int8_t SD_MISO        =  2; //35; //-1; //33; //pin "VN" //36; //4;
+
+
+  #define SD_CS    2 //Darf nicht genutzt werden, weil dann in HSPI-Bootmodus
+  #define SD_SCK  15
+  #define SD_MOSI  4
+  #define SD_MISO  0 */
+
+#if defined(LCD) || defined(FLARMLOGGER)
   SPIClass SPI_LCD_SD = SPIClass(HSPI);
 #endif
 
@@ -2453,7 +2465,8 @@ xOutputMutex = xSemaphoreCreateMutex();
       xTaskCreatePinnedToCore(taskLogger, "taskLogger", 6500, NULL, 4, &xHandleLogger, ARDUINO_RUNNING_CORE1); //background Logger
     #endif
     //#ifndef S3CORE  //still in progress
-    xTaskCreatePinnedToCore(taskBaro, "taskBaro", 6500, NULL, 9, &xHandleBaro, ARDUINO_RUNNING_CORE1); //high priority task
+    //TESTTESTTEST
+    //xTaskCreatePinnedToCore(taskBaro, "taskBaro", 6500, NULL, 9, &xHandleBaro, ARDUINO_RUNNING_CORE1); //high priority task
     //#endif
   }
 #endif  
@@ -2489,14 +2502,13 @@ xTaskCreatePinnedToCore(taskOled, "taskOled", 6500, NULL, 8, &xHandleOled, ARDUI
   xTaskCreatePinnedToCore(taskGsm, "taskGsm", 4096, NULL, 3, &xHandleGsm, ARDUINO_RUNNING_CORE1);
 #endif
 
-#if defined(LCD) || defined(LOGGER)
-  //GPIO 3 (RX) swap the pin to a GPIO
-  //pinMode(3, FUNCTION_3);
-  SPI_LCD_SD.begin(SHARP_SCK, SD_MISO, SHARP_MOSI, SHARP_SS);
+#if defined(LCD) || defined(FLARMLOGGER)
+  //TESTTESTTEST SPI_LCD_SD.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, LCD_CS);
+  SPI_LCD_SD.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, SD_CS);
 #endif
   //SPIClass SPI_LCD_SD = SPIClass(HSPI);
-  //SPI_LCD_SD.begin(SHARP_SCK, SD_MISO, SHARP_MOSI, SD_SS);
-  log_i("sck = %d, mosi = %d, cs = %d", SHARP_SCK, SHARP_MOSI, SHARP_SS);
+  //SPI_LCD_SD.begin(SHARP_SCK, SD_MISO, SHARP_MOSI, SD_CS);
+  log_i("sck = %d, mosi = %d, cs = %d", LCD_SD_SCK, LCD_SD_MOSI, LCD_CS);
 
 #if defined(LCD)
 xTaskCreatePinnedToCore(taskLCD, "taskLCD", 6500, NULL, 8, &xHandleLCD, ARDUINO_RUNNING_CORE1); //background LCD
@@ -3302,6 +3314,8 @@ void taskBaro(void *pvParameters){
     //Beeper.setGlidingAlarmState(true);
   }else{
     log_i("no baro found --> end baro-task ");  
+    pI2cZero->~TwoWire();  
+    log_i("pI2cZero released");
   }
   //status.vario.bHasVario = false; //only for testing
   if (status.vario.bHasVario){
@@ -5437,21 +5451,21 @@ void testFileIO(fs::FS &fs, const char * path){
 
 // logger task to manage new and update of igc track log
 void taskLogger(void * pvPArameters){
-
-  #define SD_CS 13
-  #define SD_SCK 14
-  #define SD_MOSI 15
-  #define SD_MISO 2
+  log_i("Wait 1500");
+  delay(1500); //delay to avoid issues when LCD and SD are initialized at the same time
+  log_i("Start taskLogger");
   pinMode(SD_CS, OUTPUT);
-  pinMode(SD_SCK, OUTPUT);
-  pinMode(SD_MOSI, OUTPUT);
+  pinMode(LCD_SD_SCK, OUTPUT);
+  pinMode(LCD_SD_MOSI, OUTPUT);
   pinMode(SD_MISO, INPUT_PULLUP);
+  log_i("start the SD card: sck = %d, mosi = %d, cs = %d, miso = %d", LCD_SD_SCK, LCD_SD_MOSI, SD_CS, SD_MISO);
   //SPIClass sd_spi(VSPI);
-  SPIClass sd_spi(HSPI);
+  //SPIClass sd_spi(HSPI);
+  //extern SPIClass SPI_LCD_SD;
   // SD Card
-  sd_spi.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
+  //sd_spi.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, SD_CS);
   //if (!SD.begin(SD_CS, sd_spi,4000000,"/sd",5,true)){
-  if (!SD.begin(SD_CS,sd_spi)){ 
+  if (!SD.begin(SD_CS,SPI_LCD_SD,80000000)){ 
     log_e("SD Card: mounting failed.");
     log_i("stop task");
     vTaskDelete(xHandleLogger);    
@@ -5522,8 +5536,8 @@ void taskLogger(void * pvPArameters){
         time(&now);
         gmtime_r(&now, &timeinfo);
         strftime(sFilename, sizeof(sFilename), "/%y%m%d-%H%M%S.log", &timeinfo);
-        //strcpy(&sFilename[0],"/test.log");
-        //writeFile(SD, &sFilename[0], "firstline\r\n"); //create file
+        strcpy(&sFilename[0],"/test.log");
+        writeFile(SD, &sFilename[0], "firstline\r\n"); //create file
         log_i("filename=%s",sFilename);   
         bFileNameOk = true;
         log_i("GPS-FIX OK --> start logging");
@@ -5586,11 +5600,10 @@ void taskLCD(void *pvParameters){
     return;
   }
 
-  extern SPIClass SPI_LCD_SD;
+  //extern SPIClass SPI_LCD_SD;
   LCD_class displayLCD_class;
-
-  log_i("start the display: sck = %d, mosi = %d, cs = %d", SHARP_SCK, SHARP_MOSI, SHARP_SS);
-  displayLCD_class.begin(&SPI_LCD_SD, SHARP_SS);
+  log_i("start the display: sck = %d, mosi = %d, cs = %d", LCD_SD_SCK, LCD_SD_MOSI, LCD_CS);
+  displayLCD_class.begin(&SPI_LCD_SD, LCD_CS);
   while(1){
     displayLCD_class.run();
     delay(10);
