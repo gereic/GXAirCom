@@ -13,7 +13,7 @@ bool LCD_class::begin(SPIClass *SPI_LCD_SD, uint8_t SHARP_SS){
   if (displayLCD == NULL){
     //displayLCD = new Adafruit_SharpMem(SHARP_SCK, SHARP_MOSI, SHARP_SS, 144, 168);
     //displayLCD = new Adafruit_SharpMem(&SPI_LCD_SD, SHARP_SS, 144, 168);
-    displayLCD = new Adafruit_SharpMem(SPI_LCD_SD, SHARP_SS, 144, 168);
+    displayLCD = new Adafruit_SharpMem(SPI_LCD_SD, SHARP_SS, 144, 168, 2000000);
   }
   displayLCD->begin();
 
@@ -232,7 +232,7 @@ void LCD_class::printGPSData(uint32_t tAct){
   drawSatCount(18,0,(status.gps.NumSat > 9) ? 9 : status.gps.NumSat);
   drawspeaker(47,0);
   drawflying(67,0,status.flying);
-  drawWifiStat(status.wifiSTA.state);
+  drawWifiStat(status.wifiAP.state);
   drawBluetoothstat(101,0);
   drawBatt(111, 0,(status.battery.charging) ? 255 : status.battery.percent);
 
@@ -359,7 +359,7 @@ void LCD_class::DrawRadarScreen(uint32_t tAct,eRadarDispMode mode){
   displayLCD->clearDisplay();
   drawAircraftType(0,0,setting.AircraftType);
   drawSatCount(18,0,(status.gps.NumSat > 9) ? 9 : status.gps.NumSat);
-  drawWifiStat(status.wifiSTA.state);
+  drawWifiStat(status.wifiAP.state);
   drawBluetoothstat(101,0);
   drawBatt(111, 0,(status.battery.charging) ? 255 : status.battery.percent);
 

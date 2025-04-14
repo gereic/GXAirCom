@@ -240,11 +240,11 @@ int8_t PinEink_Din    =  2;
 
 
 //SPI bus for LCD and SD TESTTESTTEST
-#define LCD_SD_SCK      15 //32;
-#define LCD_SD_MOSI      0 //33;
-#define LCD_CS          13
-#define SD_CS            4
-#define SD_MISO          2 //35; //-1; //33; //pin "VN" //36; //4;
+#define LCD_SD_SCK       4 //15;
+#define LCD_SD_MOSI      0 //0;
+#define LCD_CS          13 //13
+#define SD_CS           15 //4
+#define SD_MISO          2 //2
 
 /* int8_t LCD_SD_SCK      =  15; //32;
 int8_t LCD_SD_MOSI     =  0; //33;
@@ -720,8 +720,13 @@ void checkBoardType(){
       log_i("AXP192 has been found");
       checkLoraChip();
       setting.displayType = NO_DISPLAY;
+      if (setting.boardType == eBoard::T_BEAM_SX1262){
+        pI2cZero->beginTransmission(OLED_SLAVE_ADDRESS);
+      }else{
       pI2cOne->beginTransmission(OLED_SLAVE_ADDRESS);
-      if (pI2cOne->endTransmission() == 0) {
+      }
+      if (((pI2cOne->endTransmission() == 0) && (setting.boardType != eBoard::T_BEAM_SX1262))
+          || ((pI2cZero->endTransmission() == 0) && (setting.boardType == eBoard::T_BEAM_SX1262))){ //Oled moved to pI2cZero if board is T_BEAM_SX1262
         //we have found also the OLED
         setting.displayType = OLED0_96;
         log_i("OLED found");
@@ -1171,6 +1176,9 @@ void setupPMU(){
     if (setting.boardType == eBoard::T_BEAM_S3CORE){
       PMUMutex = &xI2C0Mutex;
       PMU = new XPowersAXP2101(*pI2cZero,42,41,AXP2101_SLAVE_ADDRESS);
+    }else if (setting.boardType == eBoard::T_BEAM_SX1262){
+      PMUMutex = &xI2C1Mutex;
+      PMU = new XPowersAXP2101(*pI2cOne,PinBaroSDA,PinBaroSCL,AXP2101_SLAVE_ADDRESS); //Baro and PMU connected to same pins if board is T_BEAM_SX1262
     }else{
       PMUMutex = &xI2C1Mutex;
       PMU = new XPowersAXP2101(*pI2cOne,PinOledSDA,PinOledSCL,AXP2101_SLAVE_ADDRESS);
@@ -1187,7 +1195,11 @@ void setupPMU(){
   }
   if (!PMU){
     PMUMutex = &xI2C1Mutex;
+    if (setting.boardType == eBoard::T_BEAM_SX1262){
+      PMU = new XPowersAXP192(*pI2cOne,PinBaroSDA,PinBaroSCL,AXP192_SLAVE_ADDRESS); //Baro and PMU connected to same pins if board is T_BEAM_SX1262
+    }else{
     PMU = new XPowersAXP192(*pI2cOne,PinOledSDA,PinOledSCL,AXP192_SLAVE_ADDRESS);
+    }
     if (!PMU->init()) {
         //Serial.println("Warning: Failed to find AXP192 power management");
         delete PMU;
@@ -1948,7 +1960,9 @@ void setup() {
     }else{
       PinLoraGPIO = 32;
       PinLoraDI0 = 33;
+      if (!(setting.displayType == LCD1_3)){
       PinUserLed = 4;
+    }
     }
     PinLora_SS = 18;
     PinLora_MISO = 19;
@@ -1956,11 +1970,11 @@ void setup() {
     PinLora_SCK = 5;
 
     PinOledRst = -1;
-    PinOledSDA = 21;
-    PinOledSCL = 22;
+    PinOledSDA = 13;
+    PinOledSCL = 14;
 
-    PinBaroSDA = 13;
-    PinBaroSCL = 14;
+    PinBaroSDA = 21;
+    PinBaroSCL = 22;
 
 
     //V3.0.0 changed from PIN 0 to PIN 25
@@ -1982,7 +1996,7 @@ void setup() {
       pinMode(PinFuelSensor, INPUT);
     }      
 
-    pI2cOne->begin(PinOledSDA, PinOledSCL);
+    pI2cOne->begin(PinBaroSDA, PinBaroSCL);
     setupPMU();
     //for new T-Beam output 4 is red led
 
@@ -2455,6 +2469,16 @@ xGsmMutex = xSemaphoreCreateMutex();
 
 xOutputMutex = xSemaphoreCreateMutex();
 
+#if defined(LCD) || defined(FLARMLOGGER)
+  SPI_LCD_SD.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, SD_CS);
+  SPI_LCD_SD.setFrequency(2000000); //set frequency to 2MHz
+#endif
+  log_i("sck = %d, mosi = %d, cs = %d", LCD_SD_SCK, LCD_SD_MOSI, LCD_CS);
+
+#if defined(LCD)
+  xTaskCreatePinnedToCore(taskLCD, "taskLCD", 6500, NULL, 8, &xHandleLCD, ARDUINO_RUNNING_CORE1); //background LCD
+#endif
+
   //log_i("currHeap:%d,minHeap:%d", xPortGetFreeHeapSize(), xPortGetMinimumEverFreeHeapSize());
 #ifdef AIRMODULE
 
@@ -2500,18 +2524,6 @@ xTaskCreatePinnedToCore(taskOled, "taskOled", 6500, NULL, 8, &xHandleOled, ARDUI
 #ifdef GSM_MODULE
   //start Gsm-task
   xTaskCreatePinnedToCore(taskGsm, "taskGsm", 4096, NULL, 3, &xHandleGsm, ARDUINO_RUNNING_CORE1);
-#endif
-
-#if defined(LCD) || defined(FLARMLOGGER)
-  //TESTTESTTEST SPI_LCD_SD.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, LCD_CS);
-  SPI_LCD_SD.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, SD_CS);
-#endif
-  //SPIClass SPI_LCD_SD = SPIClass(HSPI);
-  //SPI_LCD_SD.begin(SHARP_SCK, SD_MISO, SHARP_MOSI, SD_CS);
-  log_i("sck = %d, mosi = %d, cs = %d", LCD_SD_SCK, LCD_SD_MOSI, LCD_CS);
-
-#if defined(LCD)
-xTaskCreatePinnedToCore(taskLCD, "taskLCD", 6500, NULL, 8, &xHandleLCD, ARDUINO_RUNNING_CORE1); //background LCD
 #endif
 
 }
@@ -3299,8 +3311,14 @@ void taskBaro(void *pvParameters){
   #ifdef S3CORE
   uint8_t baroSensor = baro.begin(pI2cOne,&xI2C1Mutex);
   #else
+  uint8_t baroSensor;
+  if (setting.boardType != eBoard::T_BEAM_SX1262){
   pI2cZero->begin(PinBaroSDA,PinBaroSCL,400000); //init i2c
-  uint8_t baroSensor = baro.begin(pI2cZero,&xI2C0Mutex);
+    baroSensor = baro.begin(pI2cZero,&xI2C0Mutex);
+  }else{ //In case board is T_BEAM_SX1262, pI2cOne and xI2C1Mutex are used for baro
+    pI2cOne->begin(PinBaroSDA,PinBaroSCL,400000); //init i2c
+    baroSensor = baro.begin(pI2cOne,&xI2C1Mutex);
+  }
   #endif
   baro.setKalmanSettings(setting.vario.sigmaP,setting.vario.sigmaA);
   if (baroSensor > 0){
@@ -3314,8 +3332,6 @@ void taskBaro(void *pvParameters){
     //Beeper.setGlidingAlarmState(true);
   }else{
     log_i("no baro found --> end baro-task ");  
-    pI2cZero->~TwoWire();  
-    log_i("pI2cZero released");
   }
   //status.vario.bHasVario = false; //only for testing
   if (status.vario.bHasVario){
@@ -3429,6 +3445,8 @@ void stopBluetooth(void){
 }
 
 void taskBluetooth(void *pvParameters) {
+  log_i("bluetooth wait 2000");
+  delay(2000);
   log_i("start bluetooth task");
   // BLEServer *pServer;
   //Put a 10 second delay before Seral BT start to allow settings to work.
@@ -5465,7 +5483,7 @@ void taskLogger(void * pvPArameters){
   // SD Card
   //sd_spi.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, SD_CS);
   //if (!SD.begin(SD_CS, sd_spi,4000000,"/sd",5,true)){
-  if (!SD.begin(SD_CS,SPI_LCD_SD,80000000)){ 
+  if (!SD.begin(SD_CS,SPI_LCD_SD,2000000)){ 
     log_e("SD Card: mounting failed.");
     log_i("stop task");
     vTaskDelete(xHandleLogger);    
@@ -5559,7 +5577,7 @@ void taskLogger(void * pvPArameters){
       }      
     }    
     
-    delay(1);
+    delay(1000);
     if ((WebUpdateRunning) || (bPowerOff)) break;
   }
   //if (bPowerOff) logger.end();
@@ -5572,12 +5590,18 @@ void taskLogger(void * pvPArameters){
 void taskOled(void *pvParameters){
   log_i("start Oled-task");
   if (status.displayType != OLED0_96){
+    log_i("release pI2cZero"); //release pIcZero if Oled not used to be able to use pin 13 for LCD
+    pI2cZero->~TwoWire();
     log_i("stop task");
     vTaskDelete(xHandleOled);
     return;
   }
   Oled display;
+  if (setting.boardType != eBoard::T_BEAM_SX1262){
   display.begin(pI2cOne,PinOledRst,&xI2C1Mutex);
+  }else{
+    display.begin(pI2cZero,PinOledRst,&xI2C0Mutex); //In case board is T_BEAM_SX1262, pI2cZero and xI2C0Mutex are used for Oled
+  }
   while(1){
     display.run();
     delay(10);
