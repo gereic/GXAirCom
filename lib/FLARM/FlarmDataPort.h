@@ -34,6 +34,7 @@ enum class eFlarmAircraftType {
 
 typedef struct {
   String DevId;
+  String name;
   uint8_t addressType;
   float lat; //latitude
   float lon; //longitude

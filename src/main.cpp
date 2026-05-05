@@ -865,6 +865,7 @@ void sendFlarmData(uint32_t tAct){
           tFanetData.altitude = fanet.neighbours[i].altitude;
           tFanetData.climb = fanet.neighbours[i].climb;
           tFanetData.devId = fanet.neighbours[i].devId;
+          tFanetData.name = fanet.neighbours[i].name;
           tFanetData.addressType = fanet.neighbours[i].addressType;
           tFanetData.heading = fanet.neighbours[i].heading;
           tFanetData.lat = fanet.neighbours[i].lat;
@@ -4085,6 +4086,7 @@ void Fanet2FlarmData(FanetLora::trackingData *FanetData,FlarmtrackingData *Flarm
   FlarmDataData->altitude = FanetData->altitude;
   FlarmDataData->climb = FanetData->climb;
   FlarmDataData->DevId = fanet.getDevId(FanetData->devId);
+  FlarmDataData->name = FanetData->name;
   FlarmDataData->heading = FanetData->heading;
   FlarmDataData->lat = FanetData->lat;
   FlarmDataData->lon = FanetData->lon;

@@ -222,7 +222,7 @@ void LCD_class::drawBatt(int16_t x, int16_t y,uint8_t value){
   }
 }
 
-void LCD_class::printGPSData(uint32_t tAct){
+void LCD_class::printGPSData(uint32_t tAct, eRadarType RadarType){
   String s = "";
   float glideratio;
   displayLCD->clearDisplay();
@@ -257,8 +257,16 @@ void LCD_class::printGPSData(uint32_t tAct){
   displayLCD->setCursor(65,38);
   displayLCD->print(setStringSize(String(status.gps.speed,0) + "kh",5));
 
-  DrawRadarScreen(tAct,eRadarDispMode::CLOSEST, true);
-  DrawRadarScreen(tAct,eRadarDispMode::LIST, true);
+  switch (RadarType){
+      case eRadarType::CLOSEST_LIST:
+        DrawRadarScreen(tAct,eRadarDispMode::CLOSEST, true);
+        DrawRadarScreen(tAct,eRadarDispMode::LIST, true);
+        break;
+      case eRadarType::FASTESTCLIMB_HIGHEST:
+        DrawRadarScreen(tAct,eRadarDispMode::FASTESTCLIMB, true);
+        DrawRadarScreen(tAct,eRadarDispMode::HIGHEST, true);
+        break;
+      }
 
   displayLCD->refresh();
 
@@ -268,6 +276,7 @@ void LCD_class::printWeatherStations(uint32_t tAct){
   int station_number;
   static int page = 0;
   float angle_to_station;
+  String station_display_name;
   displayLCD->clearDisplay();
   displayLCD->setTextSize(2);
 
@@ -277,22 +286,36 @@ void LCD_class::printWeatherStations(uint32_t tAct){
       //log_i("page = %i, i = %i, station_number = %i", page, i, station_number);
       
       if (fanet.weatherDatas[station_number].devId){
-        displayLCD->setCursor(0,0+i*50);
-        displayLCD->print((fanet.weatherDatas[station_number].name.length() > 0) ? fanet.weatherDatas[station_number].name.substring(0,10) : "Station " + String(station_number));
+        if (distance(status.gps.Lat,status.gps.Lon,fanet.weatherDatas[station_number].lat,fanet.weatherDatas[station_number].lon, 'K') < 500 && //does not display stations with unrealistic (and therefore probably wrong) distance (>500km)
+            fanet.weatherDatas[station_number].wSpeed < 200 && //does not display stations with unrealistic (and therefore probably wrong) wind speed (>200km/h)
+            fanet.weatherDatas[station_number].wGust < 200){ //does not display stations with unrealistic (and therefore probably wrong) gusts (>200km/h)
+              displayLCD->setCursor(0,0+i*50);
 
-        angle_to_station = CalcBearingA(status.gps.Lat,status.gps.Lon,fanet.weatherDatas[station_number].lat,fanet.weatherDatas[station_number].lon);
-        displayLCD->setCursor(0,15+i*50);
-        displayLCD->print(String(distance(status.gps.Lat,status.gps.Lon,fanet.weatherDatas[station_number].lat,fanet.weatherDatas[station_number].lon, 'K'),0) + "km, " + getWDir(angle_to_station));
+              if (fanet.weatherDatas[station_number].name.length() > 0){
+                if (fanet.weatherDatas[station_number].name.startsWith("SkyNet")){ //search for prefix "SkyNet"
+                  station_display_name = fanet.weatherDatas[station_number].name.substring(8,18); //if SkyNet found, don't print first 8 characters ("SkyNet: ")
+                }else{
+                  station_display_name = fanet.weatherDatas[station_number].name.substring(0,10); //if SkyNet not found, don't remove first characters
+                }
+              }else{
+                station_display_name = "Station " + String(station_number); //if no station name recieved, name them after station number
+              }
+              displayLCD->print(station_display_name);
 
-        displayLCD->setCursor(0,30+i*50);
-        displayLCD->print(String(fanet.weatherDatas[station_number].wSpeed,0) + "/" + String(fanet.weatherDatas[station_number].wGust,0) + ", " + getWDir(fanet.weatherDatas[station_number].wHeading));
+              angle_to_station = CalcBearingA(status.gps.Lat,status.gps.Lon,fanet.weatherDatas[station_number].lat,fanet.weatherDatas[station_number].lon);
+              displayLCD->setCursor(0,15+i*50);
+              displayLCD->print(String(distance(status.gps.Lat,status.gps.Lon,fanet.weatherDatas[station_number].lat,fanet.weatherDatas[station_number].lon, 'K'),0) + "km, " + getWDir(angle_to_station));
 
-        if (i == 2 && fanet.weatherDatas[station_number+1].devId){
-          page++;
-        }else if(i == 2 && !fanet.weatherDatas[station_number+1].devId){
-          page = 0;
-        }
+              displayLCD->setCursor(0,30+i*50);
+              displayLCD->print(String(fanet.weatherDatas[station_number].wSpeed,0) + "/" + String(fanet.weatherDatas[station_number].wGust,0) + ", " + getWDir(fanet.weatherDatas[station_number].wHeading));
+            }
 
+          if (i == 2 && fanet.weatherDatas[station_number+1].devId){
+            page++;
+          }else if(i == 2 && !fanet.weatherDatas[station_number+1].devId){
+            page = 0;
+          }
+        
       }else{
         page = 0;
       }
@@ -341,7 +364,7 @@ void LCD_class::DrawRadarPilot(uint8_t neighborIndex, int y_shift = 0){
   int relEast;
   displayLCD->setCursor(65,20 + y_shift);
   if (fanet.neighbours[neighborIndex].name.length() > 0){
-    displayLCD->print(fanet.neighbours[neighborIndex].name.substring(0,12)); //max. 10 signs
+    displayLCD->print(fanet.neighbours[neighborIndex].name.substring(0,12)); //max. 13 signs
   }else{
     displayLCD->print(fanet.getDevId(fanet.neighbours[neighborIndex].devId));
   }
@@ -407,7 +430,7 @@ void LCD_class::DrawRadarPilot(uint8_t neighborIndex, int y_shift = 0){
 void LCD_class::DrawRadarScreen(uint32_t tAct, eRadarDispMode mode, boolean testmode = false){
   static uint8_t neighborIndex = 0;
   static int same_display_counter = 0;
-  int same_display_list = 3; //0-3 -> same display displayed four times
+  int same_display_list = 5; //0-5 -> same display displayed six times
   int index;
   int16_t xStart;
   int16_t yStart;
@@ -491,6 +514,43 @@ void LCD_class::DrawRadarScreen(uint32_t tAct, eRadarDispMode mode, boolean test
           same_display_counter ++;
         }
         DrawRadarPilot(neighborIndex, y_shift_list);
+        break;
+      case eRadarDispMode::FASTESTCLIMB:
+        displayLCD->drawCircle(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_closest,24,BLACK);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_closest,30,fanet._myData.heading * -1);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_closest,6,(fanet._myData.heading + 90) * -1);
+        xStart=(int)(((sin(rads) * 19) * 1) + RADAR_SCREEN_CENTER_X);
+        yStart=(int)(((cos(rads) * 19) * -1) + RADAR_SCREEN_CENTER_Y + y_shift_closest);
+        displayLCD->setCursor(70,9+y_shift_closest); 
+        displayLCD->print("MAX CLIMB");
+        if (status.gps.Fix == 0){
+          displayLCD->setCursor(70,24 + y_shift_closest);
+          displayLCD->print("NO GPS-FIX");
+          break;
+        } 
+        index = fanet.getFastestClimbNeighborIndex(2000);
+        //log_i("index %i",index);
+        if (index < 0) break;
+        DrawRadarPilot(index, y_shift_closest);
+        break;
+      case eRadarDispMode::HIGHEST:
+        displayLCD->drawCircle(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_list,24,BLACK);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_list,30,fanet._myData.heading * -1);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_list,6,(fanet._myData.heading + 90) * -1);
+        xStart=(int)(((sin(rads) * 19) * 1) + RADAR_SCREEN_CENTER_X);
+        yStart=(int)(((cos(rads) * 19) * -1) + RADAR_SCREEN_CENTER_Y + y_shift_list);
+        displayLCD->setCursor(70,9+y_shift_list); 
+        displayLCD->print("HIGHEST");
+        if (status.gps.Fix == 0){
+          displayLCD->setCursor(70,24 + y_shift_list);
+          displayLCD->print("NO GPS-FIX");
+          break;
+        } 
+        index = fanet.getHighestNeighborIndex(4000);
+        //log_i("index %i",index);
+        if (index < 0) break;
+        DrawRadarPilot(index, y_shift_list);
+        break;
       } 
     }
     displayLCD->setCursor(xStart-2,yStart-3);
@@ -881,23 +941,17 @@ void LCD_class::run(void){
     case 0: //main-Display
       if ((timeOver(tAct,tDisplay,DISPLAY_UPDATE_RATE)) || (oldScreenNumber != setting.screenNumber)){
         tDisplay = tAct;
-        printGPSData(tAct);          
+        printGPSData(tAct, eRadarType::CLOSEST_LIST);          
       }
       break;
     case 1: //radar-screen with list
-      if ((timeOver(tAct,tDisplay,DISPLAY_UPDATE_RATE2)) || (oldScreenNumber != setting.screenNumber)){
-        tDisplay = tAct;              
-        DrawRadarScreen(tAct,eRadarDispMode::LIST);
-      }
-      break;
-    case 2: //radar-screen with closest
       if ((timeOver(tAct,tDisplay,DISPLAY_UPDATE_RATE)) || (oldScreenNumber != setting.screenNumber)){
-        tDisplay = tAct;
-        DrawRadarScreen(tAct,eRadarDispMode::CLOSEST);
+        tDisplay = tAct;              
+        printGPSData(tAct, eRadarType::FASTESTCLIMB_HIGHEST);
       }
       break;
-    case 3: //list weather stations
-      if ((timeOver(tAct,tDisplay,DISPLAY_UPDATE_RATE2)) || (oldScreenNumber != setting.screenNumber)){
+    case 2: //list weather stations
+      if ((timeOver(tAct,tDisplay,2*DISPLAY_UPDATE_RATE2)) || (oldScreenNumber != setting.screenNumber)){
         tDisplay = tAct;
         printWeatherStations(tAct);
       }

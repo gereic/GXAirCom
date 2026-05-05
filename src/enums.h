@@ -127,11 +127,19 @@ enum eDisplayState{
   DISPLAY_STAT_ON = 1
 };
 
-/* state of display */
+/* content of radar */
 enum eRadarDispMode{
   CLOSEST = 0,
   LIST = 1,
-  FRIENDS = 2
+  FRIENDS = 2,
+  FASTESTCLIMB = 3,
+  HIGHEST = 4
+};
+
+/* radars on display */
+enum eRadarType{
+  CLOSEST_LIST = 0,
+  FASTESTCLIMB_HIGHEST = 1
 };
 
 enum eAdsAneometerPin{

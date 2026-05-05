@@ -157,6 +157,7 @@ public:
     uint32_t timestamp = 0;
     uint8_t type; //tracking-type (11... online tracking 7X .... ground tracking)
     uint32_t devId = 0;
+    String name;
     float lat; //latitude
     float lon; //longitude
     float altitude; //altitude [m]

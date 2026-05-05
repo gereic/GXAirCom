@@ -32,7 +32,7 @@ private:
   void PowerOn(void);
   void PowerOff(void);
   void drawWifiStat(eConnectionState wifiStat);
-  void printGPSData(uint32_t tAct);
+  void printGPSData(uint32_t tAct, eRadarType);
   void printWeatherStations(uint32_t tAct);
   String setStringSize(String s,uint8_t sLen);
   void drawAircraftType(int16_t x, int16_t y, uint8_t AircraftType);
