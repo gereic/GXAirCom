@@ -33,6 +33,7 @@ private:
   void PowerOff(void);
   void drawWifiStat(eConnectionState wifiStat);
   void printGPSData(uint32_t tAct);
+  void printWeatherStations(uint32_t tAct);
   String setStringSize(String s,uint8_t sLen);
   void drawAircraftType(int16_t x, int16_t y, uint8_t AircraftType);
   void drawSatCount(int16_t x, int16_t y,uint8_t value);
@@ -40,13 +41,14 @@ private:
   void drawflying(int16_t x, int16_t y, bool flying);
   void drawBluetoothstat(int16_t x, int16_t y);
   void drawBatt(int16_t x, int16_t y,uint8_t value);
-  void DrawRadarScreen(uint32_t tAct,eRadarDispMode mode);
+  void DrawRadarScreen(uint32_t tAct, eRadarDispMode mode, boolean testmode);
   void DrawAngleLine(int16_t x,int16_t y,int16_t length,float deg);
-  void DrawRadarPilot(uint8_t neighborIndex);
+  void DrawRadarPilot(uint8_t neighborIndex, int y_shift);
   void printWeather(uint32_t tAct);
   void drawSignal(int16_t x, int16_t y,uint8_t strength);
   void printScanning(uint32_t tAct);
   void printGSData(uint32_t tAct);
+  String getWDir(float dir);
   Adafruit_SharpMem *displayLCD = NULL;
   int8_t pinRst = -1;
   bool bDisplayOn = false;

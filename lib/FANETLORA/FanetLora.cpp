@@ -1199,6 +1199,40 @@ int16_t FanetLora::getNearestNeighborIndex(){
   return Ret;
 }
 
+int16_t FanetLora::getFastestClimbNeighborIndex(int32_t maxDistance){ //maxDistance in m
+  int16_t Ret = -1;
+  float pilotDistance;
+  float climb;
+  float max_climb = -20;
+  for (int i = 0; i < MAXNEIGHBOURS; i++){
+    if (neighbours[i].devId){
+      pilotDistance = distance(_myData.lat, _myData.lon,neighbours[i].lat,neighbours[i].lon, 'K') * 1000 ;
+      if ((max_climb < neighbours[i].climb || (Ret < 0)) && pilotDistance < maxDistance){
+        max_climb = neighbours[i].climb;
+        Ret = i;
+      }
+    }
+  }
+  return Ret;
+}
+
+int16_t FanetLora::getHighestNeighborIndex(int32_t maxDistance){ //maxDistance in m
+  int16_t Ret = -1;
+  float pilotDistance;
+  float altitude;
+  float max_altitude = -1;
+  for (int i = 0; i < MAXNEIGHBOURS; i++){
+    if (neighbours[i].devId){
+      pilotDistance = distance(_myData.lat, _myData.lon,neighbours[i].lat,neighbours[i].lon, 'K') * 1000 ;
+      if ((max_altitude < neighbours[i].altitude || (Ret < 0)) && pilotDistance < maxDistance){
+        max_altitude = neighbours[i].altitude;
+        Ret = i;
+      }
+    }
+  }
+  return Ret;
+}
+
 void FanetLora::sendTracking(trackingData *tData){
   Frame *frm = new Frame(fmac.myAddr);
   frm->type = FRM_TYPE_TRACKING;

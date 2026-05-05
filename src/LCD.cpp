@@ -13,7 +13,7 @@ bool LCD_class::begin(SPIClass *SPI_LCD_SD, uint8_t SHARP_SS){
   if (displayLCD == NULL){
     //displayLCD = new Adafruit_SharpMem(SHARP_SCK, SHARP_MOSI, SHARP_SS, 144, 168);
     //displayLCD = new Adafruit_SharpMem(&SPI_LCD_SD, SHARP_SS, 144, 168);
-    displayLCD = new Adafruit_SharpMem(SPI_LCD_SD, SHARP_SS, 144, 168, 2000000);
+    displayLCD = new Adafruit_SharpMem(SPI_LCD_SD, SHARP_SS, 144, 168, 8000000);
   }
   displayLCD->begin();
 
@@ -224,6 +224,7 @@ void LCD_class::drawBatt(int16_t x, int16_t y,uint8_t value){
 
 void LCD_class::printGPSData(uint32_t tAct){
   String s = "";
+  float glideratio;
   displayLCD->clearDisplay();
   displayLCD->setTextSize(2);
   displayLCD->setCursor(0,0);
@@ -234,23 +235,78 @@ void LCD_class::printGPSData(uint32_t tAct){
   drawflying(67,0,status.flying);
   drawWifiStat(status.wifiAP.state);
   drawBluetoothstat(101,0);
-  drawBatt(111, 0,(status.battery.charging) ? 255 : status.battery.percent);
-
-  displayLCD->setTextSize(3);
-
-  displayLCD->setCursor(0,20);
-  displayLCD->print(setStringSize(String(status.vario.ClimbRate,1) + "ms",7));
+  displayLCD->setCursor(113,1);
+  displayLCD->print(setStringSize(String(status.battery.percent) + "%",3));
 
   displayLCD->setTextSize(2);
 
-  displayLCD->setCursor(0,46);
+  displayLCD->setCursor(1,20);
+  displayLCD->print(setStringSize(String(status.vario.ClimbRate,1) + "ms",6));
+
+  glideratio = status.gps.speed/(status.vario.ClimbRate*3.6*-1);
+  displayLCD->setCursor(78,20);
+  if (glideratio > 0){
+    displayLCD->print(setStringSize("GR" + String(glideratio,0),5));
+  }else{
+    displayLCD->print(setStringSize("GR +",5));
+  }
+
+  displayLCD->setCursor(1,38);
   displayLCD->print(setStringSize(String(status.gps.alt,0) + "m",4));
 
-  displayLCD->setCursor(65,46);
+  displayLCD->setCursor(65,38);
   displayLCD->print(setStringSize(String(status.gps.speed,0) + "kh",5));
+
+  DrawRadarScreen(tAct,eRadarDispMode::CLOSEST, true);
+  DrawRadarScreen(tAct,eRadarDispMode::LIST, true);
 
   displayLCD->refresh();
 
+}
+
+void LCD_class::printWeatherStations(uint32_t tAct){
+  int station_number;
+  static int page = 0;
+  float angle_to_station;
+  displayLCD->clearDisplay();
+  displayLCD->setTextSize(2);
+
+  if(fanet.weatherDatas[0].devId){
+    for (size_t i = 0 ; i < 3; i++){
+      station_number = i + page*3;
+      //log_i("page = %i, i = %i, station_number = %i", page, i, station_number);
+      
+      if (fanet.weatherDatas[station_number].devId){
+        displayLCD->setCursor(0,0+i*50);
+        displayLCD->print((fanet.weatherDatas[station_number].name.length() > 0) ? fanet.weatherDatas[station_number].name.substring(0,10) : "Station " + String(station_number));
+
+        angle_to_station = CalcBearingA(status.gps.Lat,status.gps.Lon,fanet.weatherDatas[station_number].lat,fanet.weatherDatas[station_number].lon);
+        displayLCD->setCursor(0,15+i*50);
+        displayLCD->print(String(distance(status.gps.Lat,status.gps.Lon,fanet.weatherDatas[station_number].lat,fanet.weatherDatas[station_number].lon, 'K'),0) + "km, " + getWDir(angle_to_station));
+
+        displayLCD->setCursor(0,30+i*50);
+        displayLCD->print(String(fanet.weatherDatas[station_number].wSpeed,0) + "/" + String(fanet.weatherDatas[station_number].wGust,0) + ", " + getWDir(fanet.weatherDatas[station_number].wHeading));
+
+        if (i == 2 && fanet.weatherDatas[station_number+1].devId){
+          page++;
+        }else if(i == 2 && !fanet.weatherDatas[station_number+1].devId){
+          page = 0;
+        }
+
+      }else{
+        page = 0;
+      }
+    }
+  }else{
+    displayLCD->setTextSize(1);
+    displayLCD->setCursor(10,15);
+    displayLCD->print("No weather station");
+    displayLCD->setCursor(10,25);
+    displayLCD->print("received");
+  }
+
+  displayLCD->refresh();
+  
 }
 
 String LCD_class::setStringSize(String s,uint8_t sLen){
@@ -277,15 +333,15 @@ void LCD_class::DrawAngleLine(int16_t x,int16_t y,int16_t length,float deg){
   displayLCD->drawLine(xStart,yStart,xEnd,yEnd,BLACK);
   //log_i("x=%i,y=%i,deg=%0.1f,X-Start=%i,Y-Start=%i,X-End=%i,Y-End=%i",x,y,deg,xStart,yStart,xEnd,yEnd);
 }
-void LCD_class::DrawRadarPilot(uint8_t neighborIndex){
+void LCD_class::DrawRadarPilot(uint8_t neighborIndex, int y_shift = 0){
   float pilotDistance = 0.0;
   int bearing = 0;
   float rads;
   int relNorth;
   int relEast;
-  displayLCD->setCursor(68,16);
+  displayLCD->setCursor(65,20 + y_shift);
   if (fanet.neighbours[neighborIndex].name.length() > 0){
-    displayLCD->print(fanet.neighbours[neighborIndex].name.substring(0,10)); //max. 10 signs
+    displayLCD->print(fanet.neighbours[neighborIndex].name.substring(0,12)); //max. 10 signs
   }else{
     displayLCD->print(fanet.getDevId(fanet.neighbours[neighborIndex].devId));
   }
@@ -293,7 +349,7 @@ void LCD_class::DrawRadarPilot(uint8_t neighborIndex){
   bearing = CalcBearingA( fanet._myData.lat, fanet._myData.lon,fanet.neighbours[neighborIndex].lat,fanet.neighbours[neighborIndex].lon);
   rads = deg2rad(bearing + (fanet._myData.heading * -1));
   relEast=(int)((sin(rads) * 16) + RADAR_SCREEN_CENTER_X-8);
-  relNorth=(int)(((cos(rads) * 16) * -1) + RADAR_SCREEN_CENTER_Y-8);
+  relNorth=(int)(((cos(rads) * 16) * -1) + RADAR_SCREEN_CENTER_Y + y_shift-8);
   //log_i("bearing=%i",bearing);
   //log_i("relNorth=%i",relNorth);
   //log_i("relEast=%i",relEast);
@@ -334,88 +390,116 @@ void LCD_class::DrawRadarPilot(uint8_t neighborIndex){
   }
   if (pilotDistance > 1000){
     pilotDistance /= 1000;
-    displayLCD->setCursor(68,28);
-    displayLCD->printf("%skm",setStringSize(String(pilotDistance,1),5).c_str());
+    displayLCD->setCursor(60,33 + y_shift);
+    displayLCD->printf(setStringSize("\x1a" + String(pilotDistance,1) + "km",5).c_str());
   }else{
-    displayLCD->setCursor(75,28);
-    displayLCD->printf("%sm",setStringSize(String(pilotDistance,0),5).c_str());
+    displayLCD->setCursor(60,33 + y_shift);
+    displayLCD->printf(setStringSize("\x1a" + String(pilotDistance,0) + "m",5).c_str());
   }
-  displayLCD->setCursor(75,40); //display relative alt
-  displayLCD->printf("%sm",setStringSize(String(fanet.neighbours[neighborIndex].altitude - fanet._myData.altitude,0),5).c_str());
-  displayLCD->setCursor(75,52); //display climbing
+  displayLCD->setCursor(104,33 + y_shift); //display relative alt
+  displayLCD->printf(setStringSize("\x18" + String(fanet.neighbours[neighborIndex].altitude - fanet._myData.altitude,0) + "m",5).c_str());
+  displayLCD->setCursor(75,46 + y_shift); //display climbing
   displayLCD->printf("%sms",setStringSize(String(fanet.neighbours[neighborIndex].climb,1),5).c_str());
 }
 
 
 
-void LCD_class::DrawRadarScreen(uint32_t tAct,eRadarDispMode mode){
+void LCD_class::DrawRadarScreen(uint32_t tAct, eRadarDispMode mode, boolean testmode = false){
   static uint8_t neighborIndex = 0;
+  static int same_display_counter = 0;
+  int same_display_list = 3; //0-3 -> same display displayed four times
   int index;
   int16_t xStart;
   int16_t yStart;
   float rads;
+  int y_shift_closest = 47;
+  int y_shift_list = 104;
   
   String s = "";
-  displayLCD->clearDisplay();
-  drawAircraftType(0,0,setting.AircraftType);
-  drawSatCount(18,0,(status.gps.NumSat > 9) ? 9 : status.gps.NumSat);
-  drawWifiStat(status.wifiAP.state);
-  drawBluetoothstat(101,0);
-  drawBatt(111, 0,(status.battery.charging) ? 255 : status.battery.percent);
+
+  if (testmode == false){
+    displayLCD->clearDisplay();
+    drawAircraftType(0,0,setting.AircraftType);
+    drawSatCount(18,0,(status.gps.NumSat > 9) ? 9 : status.gps.NumSat);
+    drawWifiStat(status.wifiAP.state);
+    drawBluetoothstat(101,0);
+    drawBatt(111, 0,(status.battery.charging) ? 255 : status.battery.percent);
+  }
 
   
-  displayLCD->setTextSize(1);
-  displayLCD->drawCircle(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y,24,BLACK);
-
-  DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y,30,fanet._myData.heading * -1);
-  DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y,6,(fanet._myData.heading + 90) * -1);
   rads = deg2rad(fanet._myData.heading * -1);
-  xStart=(int)(((sin(rads) * 19) * 1) + RADAR_SCREEN_CENTER_X);
-  yStart=(int)(((cos(rads) * 19) * -1) + RADAR_SCREEN_CENTER_Y);
-  displayLCD->setCursor(xStart-2,yStart-3);
-  displayLCD->print("N");
   displayLCD->setTextSize(1);
-  displayLCD->setCursor(42,0);
-  switch (mode)
-  {
-  case eRadarDispMode::CLOSEST:
-    displayLCD->print("CLOSEST");
+
+  if (testmode == false){
+    displayLCD->drawCircle(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y,24,BLACK);
+    DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y,30,fanet._myData.heading * -1);
+    DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y,6,(fanet._myData.heading + 90) * -1);
+    xStart=(int)(((sin(rads) * 19) * 1) + RADAR_SCREEN_CENTER_X);
+    yStart=(int)(((cos(rads) * 19) * -1) + RADAR_SCREEN_CENTER_Y);
     if (status.gps.Fix == 0){
       displayLCD->setCursor(60,16);
       displayLCD->print("NO GPS-FIX");
-      break;
-    } 
-    index = fanet.getNearestNeighborIndex();
-    //log_i("index %i",index);
-    if (index < 0) break;
-    neighborIndex = index;
-    DrawRadarPilot(neighborIndex);
-    break;
-  case eRadarDispMode::LIST:
-    displayLCD->print("LIST");
-    if (status.gps.Fix == 0){
-      displayLCD->setCursor(60,16);
-      displayLCD->print("NO GPS-FIX");
-      break;
-    } 
-    index = fanet.getNextNeighbor(neighborIndex);
-    if (index < 0) break;
-    neighborIndex = index;
-    DrawRadarPilot(neighborIndex);
-    break;
-  case eRadarDispMode::FRIENDS:
-    displayLCD->print("FRIENDS");
-    if (status.gps.Fix == 0){
-      displayLCD->setCursor(50,16);
-      displayLCD->print("NO GPS-FIX");
-      break;
-    } 
-    break;    
-  default:
-    break;
+    }
+    displayLCD->setTextSize(1);
+    displayLCD->setCursor(42,0); 
+    switch (mode){
+    case eRadarDispMode::CLOSEST:
+      displayLCD->print("CLOSEST");
+      break;      
+    case eRadarDispMode::LIST:
+      displayLCD->print("LIST");      
+    }
+  }else{
+    switch (mode){
+      case eRadarDispMode::CLOSEST:
+        displayLCD->drawCircle(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_closest,24,BLACK);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_closest,30,fanet._myData.heading * -1);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_closest,6,(fanet._myData.heading + 90) * -1);
+        xStart=(int)(((sin(rads) * 19) * 1) + RADAR_SCREEN_CENTER_X);
+        yStart=(int)(((cos(rads) * 19) * -1) + RADAR_SCREEN_CENTER_Y + y_shift_closest);
+        displayLCD->setCursor(70,9+y_shift_closest); 
+        displayLCD->print("CLOSEST");
+        if (status.gps.Fix == 0){
+          displayLCD->setCursor(70,24 + y_shift_closest);
+          displayLCD->print("NO GPS-FIX");
+          break;
+        } 
+        index = fanet.getNearestNeighborIndex();
+        //log_i("index %i",index);
+        if (index < 0) break;
+        DrawRadarPilot(index, y_shift_closest);
+        break;
+      case eRadarDispMode::LIST:
+        displayLCD->drawCircle(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_list,24,BLACK);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_list,30,fanet._myData.heading * -1);
+        DrawAngleLine(RADAR_SCREEN_CENTER_X,RADAR_SCREEN_CENTER_Y + y_shift_list,6,(fanet._myData.heading + 90) * -1);
+        xStart=(int)(((sin(rads) * 19) * 1) + RADAR_SCREEN_CENTER_X);
+        yStart=(int)(((cos(rads) * 19) * -1) + RADAR_SCREEN_CENTER_Y + y_shift_list);
+        displayLCD->setCursor(70,9+y_shift_list); 
+        displayLCD->print("LIST");
+        if (status.gps.Fix == 0){
+          displayLCD->setCursor(70,24 + y_shift_list);
+          displayLCD->print("NO GPS-FIX");
+          break;
+        }
+        if (same_display_counter == same_display_list){ 
+          index = fanet.getNextNeighbor(neighborIndex);
+          if (index < 0) break;
+          neighborIndex = index;
+          same_display_counter = 0;
+        }else{
+          same_display_counter ++;
+        }
+        DrawRadarPilot(neighborIndex, y_shift_list);
+      } 
+    }
+    displayLCD->setCursor(xStart-2,yStart-3);
+    displayLCD->print("N");
+
+    displayLCD->refresh();
+
   }
-  displayLCD->refresh();
-}
+
 
 void LCD_class::drawSignal(int16_t x, int16_t y,uint8_t strength) {
   if ((strength <= 9) && (strength >= 3)){
@@ -429,6 +513,62 @@ void LCD_class::drawSignal(int16_t x, int16_t y,uint8_t strength) {
   }else{
       displayLCD->drawBitmap(x,y,signal_0, SIGNALWIDTH, SIGNALHEIGHT, BLACK,WHITE);
   }
+}
+
+String LCD_class::getWDir(float dir){
+    uint8_t uDir = uint8_t((dir+11.25)/22.5);
+    switch (uDir)
+    {
+    case 1:
+        return "NNE";
+        break;
+    case 2:
+        return "NE";
+        break;
+    case 3:
+        return "ENE";
+        break;
+    case 4:
+        return "E";
+        break;
+    case 5:
+        return "ESE";
+        break;
+    case 6:
+        return "SE";
+        break;
+    case 7:
+        return "SSE";
+        break;
+    case 8:
+        return "S";
+        break;
+    case 9:
+        return "SSW";
+        break;
+    case 10:
+        return "SW";
+        break;
+    case 11:
+        return "WSW";
+        break;
+    case 12:
+        return "W";
+        break;
+    case 13:
+        return "WNW";
+        break;
+    case 14:
+        return "NW";
+        break;
+    case 15:
+        return "NNW";
+        break;
+
+    default:
+        return "N";
+        break;
+    }
 }
 
 void LCD_class::printWeather(uint32_t tAct){
@@ -756,9 +896,10 @@ void LCD_class::run(void){
         DrawRadarScreen(tAct,eRadarDispMode::CLOSEST);
       }
       break;
-    case 3: //list aircrafts
-      if ((timeOver(tAct,tDisplay,DISPLAY_UPDATE_RATE)) || (oldScreenNumber != setting.screenNumber)){
+    case 3: //list weather stations
+      if ((timeOver(tAct,tDisplay,DISPLAY_UPDATE_RATE2)) || (oldScreenNumber != setting.screenNumber)){
         tDisplay = tAct;
+        printWeatherStations(tAct);
       }
       break;
     default:

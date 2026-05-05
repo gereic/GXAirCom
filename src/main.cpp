@@ -723,7 +723,7 @@ void checkBoardType(){
       if (setting.boardType == eBoard::T_BEAM_SX1262){
         pI2cZero->beginTransmission(OLED_SLAVE_ADDRESS);
       }else{
-      pI2cOne->beginTransmission(OLED_SLAVE_ADDRESS);
+        pI2cOne->beginTransmission(OLED_SLAVE_ADDRESS);
       }
       if (((pI2cOne->endTransmission() == 0) && (setting.boardType != eBoard::T_BEAM_SX1262))
           || ((pI2cZero->endTransmission() == 0) && (setting.boardType == eBoard::T_BEAM_SX1262))){ //Oled moved to pI2cZero if board is T_BEAM_SX1262
@@ -1198,7 +1198,7 @@ void setupPMU(){
     if (setting.boardType == eBoard::T_BEAM_SX1262){
       PMU = new XPowersAXP192(*pI2cOne,PinBaroSDA,PinBaroSCL,AXP192_SLAVE_ADDRESS); //Baro and PMU connected to same pins if board is T_BEAM_SX1262
     }else{
-    PMU = new XPowersAXP192(*pI2cOne,PinOledSDA,PinOledSCL,AXP192_SLAVE_ADDRESS);
+      PMU = new XPowersAXP192(*pI2cOne,PinOledSDA,PinOledSCL,AXP192_SLAVE_ADDRESS);
     }
     if (!PMU->init()) {
         //Serial.println("Warning: Failed to find AXP192 power management");
@@ -1961,8 +1961,8 @@ void setup() {
       PinLoraGPIO = 32;
       PinLoraDI0 = 33;
       if (!(setting.displayType == LCD1_3)){
-      PinUserLed = 4;
-    }
+        PinUserLed = 4;
+      }
     }
     PinLora_SS = 18;
     PinLora_MISO = 19;
@@ -2471,7 +2471,7 @@ xOutputMutex = xSemaphoreCreateMutex();
 
 #if defined(LCD) || defined(FLARMLOGGER)
   SPI_LCD_SD.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, SD_CS);
-  SPI_LCD_SD.setFrequency(2000000); //set frequency to 2MHz
+  SPI_LCD_SD.setFrequency(8000000); //set frequency to 8MHz
 #endif
   log_i("sck = %d, mosi = %d, cs = %d", LCD_SD_SCK, LCD_SD_MOSI, LCD_CS);
 
@@ -3313,7 +3313,7 @@ void taskBaro(void *pvParameters){
   #else
   uint8_t baroSensor;
   if (setting.boardType != eBoard::T_BEAM_SX1262){
-  pI2cZero->begin(PinBaroSDA,PinBaroSCL,400000); //init i2c
+    pI2cZero->begin(PinBaroSDA,PinBaroSCL,400000); //init i2c
     baroSensor = baro.begin(pI2cZero,&xI2C0Mutex);
   }else{ //In case board is T_BEAM_SX1262, pI2cOne and xI2C1Mutex are used for baro
     pI2cOne->begin(PinBaroSDA,PinBaroSCL,400000); //init i2c
@@ -3331,7 +3331,7 @@ void taskBaro(void *pvParameters){
     Beeper.setGlidingBeepState(true);
     //Beeper.setGlidingAlarmState(true);
   }else{
-    log_i("no baro found --> end baro-task ");  
+    log_i("no baro found --> end baro-task ");
   }
   //status.vario.bHasVario = false; //only for testing
   if (status.vario.bHasVario){
@@ -4654,6 +4654,11 @@ void taskStandard(void *pvParameters){
       //Serial.printf("tMax=%d\r\n",status.tMaxLoop);
       status.tMaxLoop = 0; //reset every 10seconds max-looptime
       tMaxLoop = tAct;
+      // Following lines used to analyse overflow when both LCD and SD are connected
+      /*log_i("Free heap: %d ", ESP.getFreeHeap());
+      log_i("Free PSRAM: %d ", ESP.getFreePsram());
+      log_i("Minimum free heap: %d ", ESP.getMinFreeHeap());
+      log_i("Minimum free PSRAM: %d ", ESP.getMinFreePsram());*/
     }
     if (status.tMaxLoop < status.tLoop) status.tMaxLoop = status.tLoop;
     #ifdef AIRMODULE    
@@ -5483,7 +5488,7 @@ void taskLogger(void * pvPArameters){
   // SD Card
   //sd_spi.begin(LCD_SD_SCK, SD_MISO, LCD_SD_MOSI, SD_CS);
   //if (!SD.begin(SD_CS, sd_spi,4000000,"/sd",5,true)){
-  if (!SD.begin(SD_CS,SPI_LCD_SD,2000000)){ 
+  if (!SD.begin(SD_CS,SPI_LCD_SD,8000000)){ 
     log_e("SD Card: mounting failed.");
     log_i("stop task");
     vTaskDelete(xHandleLogger);    
@@ -5598,7 +5603,7 @@ void taskOled(void *pvParameters){
   }
   Oled display;
   if (setting.boardType != eBoard::T_BEAM_SX1262){
-  display.begin(pI2cOne,PinOledRst,&xI2C1Mutex);
+    display.begin(pI2cOne,PinOledRst,&xI2C1Mutex);
   }else{
     display.begin(pI2cZero,PinOledRst,&xI2C0Mutex); //In case board is T_BEAM_SX1262, pI2cZero and xI2C0Mutex are used for Oled
   }
@@ -5629,7 +5634,7 @@ void taskLCD(void *pvParameters){
   log_i("start the display: sck = %d, mosi = %d, cs = %d", LCD_SD_SCK, LCD_SD_MOSI, LCD_CS);
   displayLCD_class.begin(&SPI_LCD_SD, LCD_CS);
   while(1){
-    displayLCD_class.run();
+      displayLCD_class.run();
     delay(10);
     if ((WebUpdateRunning) || (bPowerOff)) break;
   }

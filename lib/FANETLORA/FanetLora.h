@@ -249,6 +249,8 @@ public:
   uint8_t getNeighboursCount(void);
   int16_t getNextNeighbor(uint8_t index);
   int16_t getNearestNeighborIndex();
+  int16_t getFastestClimbNeighborIndex(int32_t maxDistance); //maxDistance in m
+  int16_t getHighestNeighborIndex(int32_t maxDistance); //maxDistance in m
   String getType(uint8_t type);
   void setPilotname(String name);
   void setAircraftType(aircraft_t type);
