@@ -1997,7 +1997,7 @@ void setup() {
       pinMode(PinFuelSensor, INPUT);
     }      
 
-    pI2cOne->begin(PinBaroSDA, PinBaroSCL);
+    pI2cOne->begin(PinBaroSDA, PinBaroSCL, 100000); //Test 100khz for baro, cause we have to share the bus with the SX1262 and it needs 10khz at least. Ai-comment
     setupPMU();
     //for new T-Beam output 4 is red led
 
@@ -2490,8 +2490,7 @@ xOutputMutex = xSemaphoreCreateMutex();
       xTaskCreatePinnedToCore(taskLogger, "taskLogger", 6500, NULL, 4, &xHandleLogger, ARDUINO_RUNNING_CORE1); //background Logger
     #endif
     //#ifndef S3CORE  //still in progress
-    //TESTTESTTEST
-    //xTaskCreatePinnedToCore(taskBaro, "taskBaro", 6500, NULL, 9, &xHandleBaro, ARDUINO_RUNNING_CORE1); //high priority task
+    xTaskCreatePinnedToCore(taskBaro, "taskBaro", 6500, NULL, 9, &xHandleBaro, ARDUINO_RUNNING_CORE1); //high priority task
     //#endif
   }
 #endif  
@@ -3317,7 +3316,7 @@ void taskBaro(void *pvParameters){
     pI2cZero->begin(PinBaroSDA,PinBaroSCL,400000); //init i2c
     baroSensor = baro.begin(pI2cZero,&xI2C0Mutex);
   }else{ //In case board is T_BEAM_SX1262, pI2cOne and xI2C1Mutex are used for baro
-    pI2cOne->begin(PinBaroSDA,PinBaroSCL,400000); //init i2c
+    pI2cOne->begin(PinBaroSDA,PinBaroSCL,100000); //init i2c
     baroSensor = baro.begin(pI2cOne,&xI2C1Mutex);
   }
   #endif
@@ -3329,6 +3328,7 @@ void taskBaro(void *pvParameters){
     status.vario.bHasVario = true;
     Beeper.setThresholds(setting.vario.sinkingThreshold,setting.vario.climbingThreshold,setting.vario.nearClimbingSensitivity);
     Beeper.setVolume(u8Volume);
+    if (u8Volume == 0) status.bMuting = true;
     Beeper.setGlidingBeepState(true);
     //Beeper.setGlidingAlarmState(true);
   }else{
