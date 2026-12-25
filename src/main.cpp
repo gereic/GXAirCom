@@ -4720,13 +4720,18 @@ void taskStandard(void *pvParameters){
     if (sButton[1].state == ace_button::AceButton::kEventClicked){
       if (status.bMuting){
         status.bMuting = false; //undo muting
+        if (setting.vario.volume == OFFVOLUME){ //if volume is set to "off" in setting, set it to high volume
+          setting.vario.volume = HIGHVOLUME;
+        }
       }else{
-        if (setting.vario.volume == LOWVOLUME){
+        if (setting.vario.volume == OFFVOLUME){
+          setting.vario.volume = LOWVOLUME;
+        }else if (setting.vario.volume == LOWVOLUME){
           setting.vario.volume = MIDVOLUME;  
         }else if (setting.vario.volume == MIDVOLUME){
           setting.vario.volume = HIGHVOLUME;  
         }else if (setting.vario.volume == HIGHVOLUME){
-          setting.vario.volume = LOWVOLUME;  
+          setting.vario.volume = OFFVOLUME;  
         }
         write_Volume();
       }

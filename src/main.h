@@ -205,6 +205,7 @@ SCL 14
 //#define BUTTON2 38
 #define LONGPRESSTIME 250
 
+#define OFFVOLUME 0
 #define LOWVOLUME 50
 #define MIDVOLUME 80
 #define HIGHVOLUME 127

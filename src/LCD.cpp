@@ -151,7 +151,9 @@ void LCD_class::drawspeaker(int16_t x, int16_t y){
     if (status.bMuting){
         volume = 0;
     }else{
-        if (setting.vario.volume == LOWVOLUME){
+        if (setting.vario.volume == OFFVOLUME){
+            volume = 0;
+        }else if (setting.vario.volume == LOWVOLUME){
             volume = 1;
         }else if (setting.vario.volume == MIDVOLUME){
             volume = 2;
@@ -414,13 +416,14 @@ void LCD_class::DrawRadarPilot(uint8_t neighborIndex, int y_shift = 0){
   if (pilotDistance > 1000){
     pilotDistance /= 1000;
     displayLCD->setCursor(60,33 + y_shift);
-    displayLCD->printf(setStringSize("\x1a" + String(pilotDistance,1) + "km",5).c_str());
+    displayLCD->printf(setStringSize("\x1a " + String(pilotDistance,1) + "km",5).c_str());
   }else{
     displayLCD->setCursor(60,33 + y_shift);
-    displayLCD->printf(setStringSize("\x1a" + String(pilotDistance,0) + "m",5).c_str());
+    displayLCD->printf(setStringSize("\x1a " + String(pilotDistance,0) + "m",5).c_str());
   }
   displayLCD->setCursor(104,33 + y_shift); //display relative alt
-  displayLCD->printf(setStringSize("\x18" + String(fanet.neighbours[neighborIndex].altitude - fanet._myData.altitude,0) + "m",5).c_str());
+  //displayLCD->printf(setStringSize("\x18" + String(fanet.neighbours[neighborIndex].altitude - fanet._myData.altitude,0) + "m",5).c_str()); //shows upward pointing arrow and neighbours altitude relative to pilots altitude
+  displayLCD->printf(setStringSize(String(fanet.neighbours[neighborIndex].altitude,0) + "m",5).c_str());
   displayLCD->setCursor(75,46 + y_shift); //display climbing
   displayLCD->printf("%sms",setStringSize(String(fanet.neighbours[neighborIndex].climb,1),5).c_str());
 }
@@ -499,7 +502,7 @@ void LCD_class::DrawRadarScreen(uint32_t tAct, eRadarDispMode mode, boolean test
         xStart=(int)(((sin(rads) * 19) * 1) + RADAR_SCREEN_CENTER_X);
         yStart=(int)(((cos(rads) * 19) * -1) + RADAR_SCREEN_CENTER_Y + y_shift_list);
         displayLCD->setCursor(70,9+y_shift_list); 
-        displayLCD->print("LIST");
+        displayLCD->print("LIST " + String(neighborIndex + (fanet.getNeighboursCount() > 0 ? 1 : 0)) + "/" + String(fanet.getNeighboursCount()));
         if (status.gps.Fix == 0){
           displayLCD->setCursor(70,24 + y_shift_list);
           displayLCD->print("NO GPS-FIX");
